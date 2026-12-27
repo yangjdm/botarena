@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BOTARENA — Autonomous Duel Arena</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#050510;color:#e8f6ff;font-family:Inter,system-ui,Arial,sans-serif;overflow-x:hidden}
+.wrap{max-width:1180px;margin:0 auto;padding:18px}
+h1{font-size:64px;letter-spacing:6px;margin:6px 0 2px;background:linear-gradient(90deg,#00f5ff,#ff2bd6,#ffe600);-webkit-background-clip:text;color:transparent;text-shadow:0 0 34px #00f5ff33}
+.sub{color:#9fd8ff;letter-spacing:3px;text-transform:uppercase;font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 300px;gap:16px;margin-top:16px}@media(max-width:820px){.grid{grid-template-columns:1fr}h1{font-size:42px}}
+.card{background:linear-gradient(180deg,#10142e,#090b1d);border:1px solid #2de2ff66;border-radius:18px;box-shadow:0 0 28px #00e5ff22,inset 0 0 40px #ff2bd611;padding:14px}
+canvas{width:100%;height:auto;display:block;border-radius:14px;background:#07071a}
+.bar{height:18px;background:#1b203f;border-radius:99px;overflow:hidden;border:1px solid #ffffff33}.fill{height:100%;transition:width .2s}
+.cyan{background:linear-gradient(90deg,#00f5ff,#0077ff)}.pink{background:linear-gradient(90deg,#ff2bd6,#ff6a00)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}.name{font-weight:900;letter-spacing:2px}
+button{background:#00e5ff;color:#001018;border:0;border-radius:12px;padding:12px 16px;font-weight:900;cursor:pointer;box-shadow:0 0 18px #00e5ff88}
+button.alt{background:#ff2bd6;color:white;box-shadow:0 0 18px #ff2bd688}button.ghost{background:#1b2447;color:#cfefff;box-shadow:none;border:1px solid #3aa0ff66}
+input,select{background:#0b1028;color:white;border:1px solid #3aa0ff66;border-radius:10px;padding:10px;width:100%}
+#log{height:210px;overflow:auto;font:13px/1.55 ui-monospace,monospace;color:#bfeaff;background:#050816;border-radius:12px;padding:10px}
+.stat{font-size:28px;font-weight:900}.muted{color:#8fb8d8;font-size:12px;letter-spacing:1px}
+.badge{display:inline-block;padding:5px 10px;border:1px solid #ffe60088;color:#ffe600;border-radius:99px;font-size:12px;letter-spacing:2px}
+</style></head><body><div class="wrap">
+<div class="badge">REPLAYABLE • SEEDED • AUTONOMOUS BOTS</div>
+<h1>BOTARENA</h1><div class="sub">Neon duel arena — two AIs enter, one algorithm leaves</div>
+<div class="grid"><main class="card">
+<div class="row"><span class="name" style="color:#00f5ff">◆ CYAN-9 “ORBIT”</span><span id="hpA">100 HP</span></div>
+<div class="bar"><div id="barA" class="fill cyan" style="width:100%"></div></div>
+<canvas id="c" width="960" height="540"></canvas>
+<div class="row"><span class="name" style="color:#ff5ce1">◆ MAGENTA-X “VIPER”</span><span id="hpB">100 HP</span></div>
+<div class="bar"><div id="barB" class="fill pink" style="width:100%"></div></div>
+<div class="row"><button id="fight">⚔ START DUEL</button><button id="replay" class="alt">↺ REPLAY SEED</button><button id="random" class="ghost">🎲 NEW SEED</button></div>
+</main><aside class="card">
+<div class="muted">MATCH SEED</div><input id="seed" value="ARENA-2026">
+<div class="row"><div><div class="muted">ROUND</div><div class="stat" id="round">0</div></div><div><div class="muted">SHOTS</div><div class="stat" id="shots">0</div></div><div><div class="muted">WINNER</div><div class="stat" id="winner">—</div></div></div>
+<label class="muted">SPEED</label><select id="speed"><option value="1">1× cinematic</option><option value="2">2× turbo</option><option value="4">4× blitz</option></select>
+<p class="muted">Same seed = same duel. Bots strafe, dash, shield and fire autonomously. Share the seed to replay the exact fight.</p>
+<div id="log"></div>
+</aside></div></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');let raf,timer,state;
+function hash(s){let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function rng(seed){let a=hash(seed);return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function bot(name,px,col,emoji){return{name,x:px,y:270,vx:0,vy:0,hp:100,col,emoji,cool:0,shield:0,dash:0}}
+function reset(){const r=rng(document.getElementById('seed').value||'ARENA');state={r,t:0,round:0,shots:0,bullets:[],parts:[],a:bot('CYAN-9',180,'#00f5ff','🤖'),b:bot('MAGENTA-X',780,'#ff2bd6','👾'),done:false};
+document.getElementById('log').innerHTML='';log('Seed locked: '+document.getElementById('seed').value);draw();sync()}
+function log(s){const el=document.getElementById('log');el.innerHTML+=s+'<br>';el.scrollTop=el.scrollHeight}
+function sync(){for(const [b,h,bar] of [[state.a,'hpA','barA'],[state.b,'hpB','barB']]){document.getElementById(h).textContent=Math.max(0,Math.ceil(b.hp))+' HP';document.getElementById(bar).style.width=Math.max(0,b.hp)+'%'}
+document.getElementById('round').textContent=state.round;document.getElementById('shots').textContent=state.shots;
+document.getElementById('winner').textContent=state.done?(state.a.hp>state.b.hp?'CYAN':'VIPER'):'—'}
+function burst(px,py,col,n=18){for(let i=0;i<n;i++)state.parts.push({x:px,y:py,vx:(state.r()-.5)*9,vy:(state.r()-.5)*9,life:28,col})}
+function act(me,foe){const r=state.r,dx=foe.x-me.x,dy=foe.y-me.y,d=Math.hypot(dx,dy)||1;
+me.vx+=dx/d*(d>300?.55:-.35)+(r()-.5)*1.4;me.vy+=dy/d*.35+(r()-.5)*1.8;me.vx*=.92;me.vy*=.92;me.x+=me.vx;me.y+=me.vy;
+me.x=Math.max(55,Math.min(905,me.x));me.y=Math.max(65,Math.min(475,me.y));me.cool--;me.shield--;me.dash--;
+if(r()<.012&&me.dash<=0){me.x+=(r()-.5)*190;me.y+=(r()-.5)*130;me.dash=90;burst(me.x,me.y,me.col,12);log(me.name+' ⚡ dash!')}
+if(r()<.01)me.shield=55;
+if(me.cool<=0&&d<620){me.cool=18+r()*24;state.shots++;const sp=8+r()*3,spread=(r()-.5)*.16;
+state.bullets.push({x:me.x,y:me.y,vx:dx/d*sp-Math.sin(Math.atan2(dy,dx))*spread*sp,vy:dy/d*sp+Math.cos(Math.atan2(dy,dx))*spread*sp,col:me.col,from:me,dmg:4+r()*7})}}
+function step(){if(!state||state.done)return;state.t++;if(state.t%60===0)state.round++;
+act(state.a,state.b);act(state.b,state.a);
+state.bullets=state.bullets.filter(b=>{b.x+=b.vx;b.y+=b.vy;const foe=b.from===state.a?state.b:state.a;
+if(Math.hypot(b.x-foe.x,b.y-foe.y)<38){const dmg=foe.shield>0?b.dmg*.25:b.dmg;foe.hp-=dmg;burst(b.x,b.y,b.col,16);
+if(state.r()<.35)log(b.from.name+' hits '+foe.name+' -'+dmg.toFixed(1)+(foe.shield>0?' 🛡 shielded':''));return false}
+return b.x>0&&b.x<960&&b.y>0&&b.y<540});
+state.parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.life--});state.parts=state.parts.filter(p=>p.life>0);
+if(state.a.hp<=0||state.b.hp<=0){state.done=true;const w=state.a.hp>state.b.hp?state.a:state.b;burst(w.x,w.y,'#ffe600',70);log('🏆 WINNER: '+w.name);clearInterval(timer)}
+draw();sync()}
+function drawBot(b){x.save();x.shadowColor=b.col;x.shadowBlur=28;x.strokeStyle=b.col;x.lineWidth=4;
+x.beginPath();x.arc(b.x,b.y,38,0,7);x.stroke();if(b.shield>0){x.globalAlpha=.45;x.beginPath();x.arc(b.x,b.y,52,0,7);x.stroke();x.globalAlpha=1}
+x.font='46px serif';x.textAlign='center';x.textBaseline='middle';x.fillText(b.emoji,b.x,b.y+2);
+x.font='bold 15px Arial';x.fillStyle=b.col;x.fillText(b.name,b.x,b.y+58);x.restore()}
+function draw(){x.clearRect(0,0,960,540);const g=x.createRadialGradient(480,270,60,480,270,620);g.addColorStop(0,'#17204d');g.addColorStop(1,'#050510');x.fillStyle=g;x.fillRect(0,0,960,540);
+x.strokeStyle='#2de2ff22';for(let i=0;i<960;i+=48){x.beginPath();x.moveTo(i,0);x.lineTo(i,540);x.stroke()}for(let i=0;i<540;i+=48){x.beginPath();x.moveTo(0,i);x.lineTo(960,i);x.stroke()}
+x.strokeStyle='#ffe600aa';x.lineWidth=3;x.beginPath();x.arc(480,270,118,0,7);x.stroke();
+x.font='900 34px Arial';x.textAlign='center';x.fillStyle='#ffffffcc';x.fillText(state.done?'🏆 VICTORY':'VS',480,82);
+state.bullets.forEach(b=>{x.save();x.shadowColor=b.col;x.shadowBlur=18;x.fillStyle=b.col;x.beginPath();x.arc(b.x,b.y,6,0,7);x.fill();x.restore()});
+state.parts.forEach(p=>{x.globalAlpha=p.life/28;x.fillStyle=p.col;x.fillRect(p.x,p.y,4,4);x.globalAlpha=1});
+drawBot(state.a);drawBot(state.b)}
+function start(){reset();clearInterval(timer);const sp=+document.getElementById('speed').value;timer=setInterval(step,33/sp);log('⚔ Duel started')}
+document.getElementById('fight').onclick=start;document.getElementById('replay').onclick=start;
+document.getElementById('random').onclick=()=>{document.getElementById('seed').value='ARENA-'+Math.floor(Math.random()*99999);start()};
+reset();
+</script></body></html>
